@@ -54,9 +54,13 @@ RIGGED = {"bend", "joint_loops_mean", "joints_ringed_pct", "joint_poles_mean", "
 def load(work):
     rows = {}
     for p in glob.glob(os.path.join(work, "*", "score", "*.json")):
-        if p.endswith(".metrics.json"):
+        # only a cut's own score: its side files (`.metrics.json`, the
+        # silhouette pass's `.sil.json`) sit in the same folder
+        if p.endswith((".metrics.json", ".sil.json")):
             continue
         r = json.load(open(p))
+        if "cand" not in r or "subject" not in r:
+            continue
         m = dict(r.get("metrics") or {})
         b = r.get("bend") or {}
         if b.get("score") is not None:
