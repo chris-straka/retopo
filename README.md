@@ -1,5 +1,7 @@
 # retopo
 
+> **Since 2026-11-30:** not used for characters (Tripo's Smart Mesh P2.0 makes their clean mesh); still the route for high-detail H3.5 objects (`~/Games/_tools/docs/tripo.md`).
+
 `retopo` (Blender UI: *RetopoForge*) is a pure Rust headless quad-remeshing
 engine and CLI paired with a GPL-3.0-or-later Blender 4.2+ extension. It is a
 fork of [AutoRemesher](https://github.com/huxingyi/autoremesher) (MIT, by
