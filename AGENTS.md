@@ -3,7 +3,7 @@
 One rules file only: this `AGENTS.md` is it — never create a `CLAUDE.md` in
 this folder (some coding agents ignore it or warn while both exist).
 
-**Obsolete for characters since 2026-11-30** because Tripo's Smart Mesh P2.0 makes the clean mesh (`~/Games/_tools/docs/tripo.md`); no new work unless the owner asks.
+**Not for characters since 2026-11-30** (Tripo's Smart Mesh P2.0 makes their clean mesh; `~/Games/_tools/docs/tripo.md`). Still the route for high-detail H3.5 objects (statues, ruins, set pieces): Tripo's own retopology drops textures.
 
 `retopo` is a fork of [AutoRemesher](https://github.com/huxingyi/autoremesher)
 (MIT): a pure Rust engine (`retopo_core` + `retopo_solvers`), the `retopo` CLI,
