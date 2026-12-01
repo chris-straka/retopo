@@ -92,7 +92,7 @@ Older evidence:
 
 **Would not pay off:**
 
-- The six RETO.md faults, the patch-layout back end, QuadWild-style rewrites.
+- The six creature-remeshing faults in `docs/log.md`, the patch-layout back end, QuadWild-style rewrites.
 - Machine-learning remeshers (MeshAnything is non-commercial), saliency networks, SAM part labels for the cut.
 - Learned image metrics (LPIPS) for a difference of under a pixel.
 - Tripo's Smart Low Poly costs credits. It is a rival only if the owner OKs a one-off.
@@ -147,7 +147,7 @@ Older evidence:
   - Who: Fable. Needs: retopo-4's result.
 - **retopo-6. Route hookup, only if retopo-4 passes.**
   - What: `tripo_rig.py` cuts in two passes: 60k cut, rig, map, cut to budget, then carry the weights with meshkit `carry_rig.py`. Per creature it picks plain or weighted by measured reasons and writes them in `report.json`.
-  - Gate: MONSTERS.md's route gates on the held-out creatures, plus retopo-4's gate rerun through the route.
+  - Gate: the motion tool’s creature-route checks on the held-out creatures, plus retopo-4's gate rerun through the route.
   - Who: Opus. Needs: retopo-4, -5.
 - **retopo-7. Budget finder.**
   - Why: same look for fewer triangles, for phones, crowds and the stylised game.
