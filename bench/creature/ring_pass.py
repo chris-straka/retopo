@@ -4,7 +4,7 @@
         CUT.obj JOINTS.json OUT.obj [--rings 3] [--span 0.5] [--reach 1.8] [--trunk 1.6]
 
 Professional game meshes carry 1.5 to 4 times more edge rings at a knee
-or elbow than along the limb (game-tools `docs/reference-lessons.md`).
+or elbow than along the limb (game-tools `docs/research/reference-lessons/README.md`).
 This pass spends triangles there, placed from the skeleton: at every
 joint in JOINTS.json (bench/creature/rig_guides.py: head, axis and limb
 radius in the OBJ's own frame) it cuts `--rings` planes across the limb,
