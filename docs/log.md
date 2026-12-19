@@ -55,6 +55,14 @@ On `f` after the kernel/driver reboot (RTX 2060 SUPER, CUDA 13.0), artist fast s
 - **Ablations, not kept:** `--no-exact-count` rings 41.06%, d95 0.72, count 1.25×
   (count lost, quality up — the second retarget pass trades both); `--no-finer-rerun`
   rings 32.1, count 0.98×, 29 s; `--adaptivity 0 --anisotropy 0` rings 28.5, d95 2.86.
+  A `[3,6,2]` finer-rerun ladder (2× appended after 3×/6×) is a no-op: all 20 cases
+  bit-identical (the 2× step is never reached). Reverted.
+- **Input-surface projection on the default path (candidate, not switched on):**
+  `project_mesh_onto_surface` is position-only (counts identical: rings 35.63→35.95,
+  d95 mean 1.482→1.437, d95 median 1.068→1.056, dmax mean 4.53→4.54, quads unchanged on
+  all 20 cases; core lib 55 tests pass). It stays v2-only because the default path is
+  pinned bitwise to the pre-v2 C++ differential oracle (`auto_remesher_diff.rs`) and the
+  macOS CLI goldens; switching it on needs that oracle re-pinned on a Mac.
 - **Linux gate:** `bench/run.py --check bench/baseline-linux.json` 11/12 OK, `xyzrgb_dragon/small`
   timed out at 600 s under load 21 from other agents (baseline wall 165.6 s, 4978 quads) —
   needs a re-run on a quiet box.
