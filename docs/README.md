@@ -18,6 +18,9 @@ Documentation for `retopo` (pure Rust quad-remeshing core and CLI + the *RetopoF
 
 Historical roadmaps, C++-to-Rust port records, numerical spikes, and early pipeline notes kept for reference:
 
+### Rival Survey & Benchmarks
+- [rivals-2026-12-19.md](research/rivals-2026-12-19.md) — measured openclare / QuadWild / Instant Meshes / QuadriFlow vs retopo on the artist bench, and why retopo loses.
+
 ### Roadmap & Port History
 - [todo-history.md](archive/todo-history.md) — historical task log from initial C++ cleanup through the Rust switch and post-switch feature waves.
 - [rust-switch-verdict.md](archive/rust-switch-verdict.md) — C++-to-Rust switch verdict, differential oracle summary, and timing notes.
