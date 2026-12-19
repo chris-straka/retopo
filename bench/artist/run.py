@@ -15,6 +15,8 @@ prints the summary. Tools:
   decimate    Blender's collapse decimate to twice the quad count
   instant     Instant Meshes (BSD-3, black box, $INSTANT_MESHES)
   quadwild    QuadWild + Bi-MDF (GPL-3, black box, $QUADWILD)
+  openclare   openclare 0.44+ (GPL-3, black box, $OPENCLARE = libopenclare_capi.so;
+              `--args` is read as openclare settings lines, e.g. "adaptivity = 0.25")
 
 The fast set (about twenty cases of 300 to 4,000 quads) runs in a few
 minutes on three cores; `--set full` adds the big bodies and skull to
@@ -26,6 +28,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -156,6 +159,12 @@ def cut(case_dir, out, tool, a):
                            capture_output=True, text=True, timeout=900)
     elif tool == "quadwild":
         r = quadwild(dense, out, quads, os.path.join(a.out, "_qw", case["name"]))
+    elif tool == "openclare":
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "bench", "openclare.py"),
+                            "--input", dense, "--output", out,
+                            "--quads", str(int(round(quads * a.count_scale))),
+                            "--lib", os.environ["OPENCLARE"], "--settings", a.args],
+                           capture_output=True, text=True, timeout=1800)
     else:
         script = os.path.join(a.out, "_cut.py")
         with open(script, "w") as fp:
