@@ -73,9 +73,13 @@ On `f` after the kernel/driver reboot (RTX 2060 SUPER, CUDA 13.0), artist fast s
   all 20 cases; core lib 55 tests pass). It stays v2-only because the default path is
   pinned bitwise to the pre-v2 C++ differential oracle (`auto_remesher_diff.rs`) and the
   macOS CLI goldens; switching it on needs that oracle re-pinned on a Mac.
-- **Linux gate:** `bench/run.py --check bench/baseline-linux.json` 11/12 OK, `xyzrgb_dragon/small`
-  timed out at 600 s under load 21 from other agents (baseline wall 165.6 s, 4978 quads) —
-  needs a re-run on a quiet box.
+- **Linux gate:** `bench/run.py --check bench/baseline-linux.json` **green, 12/12 OK**, no
+  regressions. Earlier `xyzrgb_dragon/small` `timeout` failures were contention: at load
+  21 it exceeded the 600 s cap, while under load ~9 it finished at 450 s with counts
+  identical to baseline (4978 quads / 14 non-quads). A pre-v21 checkout (`35d7061d`) on
+  `xyzrgb_dragon/tiny` runs in 25.4 s with 1052 quads vs 26.8 s / 948 on current, so the
+  restored pre-v2 default path is not a speed regression; timings on this shared 8-core
+  box move by 3–4x with neighbour load and are only comparable at matched load.
 
 ## 2026-11-25: v2/v2.1 engine moved behind `AutoRemesher::set_v2_engine(true)`
 
