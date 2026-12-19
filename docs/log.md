@@ -25,6 +25,40 @@ hand-made game creatures and characters (CC0/CC-BY, benchmark use only),
 turned into what a generator gives (dense, triangulated, parts fused),
 remeshed, and compared with the pro mesh and bent with the pro's rig.
 
+## 2026-12-19: rival bench scoreboard, hardsurface no-op, and the key/axe failure map
+
+On `f` after the kernel/driver reboot (RTX 2060 SUPER, CUDA 13.0), artist fast set
+(`bench/artist/run.py`, 20 cases, same targets):
+
+- **Rivals measured:** openclare 0.44.0 (`bench/openclare.py`, black-box C ABI) rings
+  46.7%, flow 10.2°, poles 0.60×, count 1.00×, d95 0.50%, dmax 1.4% in 55 s — leads
+  retopo (35.6% / 12.1° / 0.98× / 1.04× / 1.02% / 2.9% in 79 s) on every headline.
+  quadwild 0.0.2 31.8% / 0.70%; instant-meshes 30.2% / 0.34% (count 4.02×); quadriflow
+  5.0% / 1.17% (odd 5491). Hard-surface (6 cases) is where retopo trails worst: rings
+  28.3 vs 51.3, d95 2.81 vs 0.51; organic (14) 38.8 vs 44.8, d95 0.91 vs 0.78.
+  Survey and full table: `docs/research/rivals-2026-12-19.md`.
+- **`--model-type hardsurface` is a no-op:** `anvil` with `--model-type hardsurface` and
+  default flags is byte-identical to organic (the setter is write-only from upstream;
+  only the v2 soft-auto-sharp gate reads `model_type`). `--sharp-edge 30` makes it worse
+  (hard rings 10.7 vs 28.3, count 1.84×), and 30° polyline `--features` (`bench/angle_features.py`)
+  only nudges rings (anvil 4.5→4.5, key 31.8→36.4) while d95/count get worse — so the
+  fix is not a threshold or alignment-only mark.
+- **`key` bow (19336-tri open ribbon, 19% of area, fair 125 quads):** isolated, the engine
+  gets 122 quads with coverage still failing (203 working verts uncovered) at its fair
+  share, but covers cleanly at 215/375/750 — and `--no-finer-rerun` leaves the island at
+  6 quads. So the finer-rerun ladder is recovering a real cliff (key d95 10.48→3.13 when a
+  2× step is prepended) but a `[2,3,6]` ladder costs rings on eye_realistic, sword and
+  ribcage (mean 35.63→34.30) — **not kept** (reverted).
+- **`axe` blade (14270 tris) yield cliff:** target 189 → 176 quads with input coverage
+  failing; target 378 → 852. The 3× fair step therefore lands at 2.4× the ask
+  (835 quads for 398).
+- **Ablations, not kept:** `--no-exact-count` rings 41.06%, d95 0.72, count 1.25×
+  (count lost, quality up — the second retarget pass trades both); `--no-finer-rerun`
+  rings 32.1, count 0.98×, 29 s; `--adaptivity 0 --anisotropy 0` rings 28.5, d95 2.86.
+- **Linux gate:** `bench/run.py --check bench/baseline-linux.json` 11/12 OK, `xyzrgb_dragon/small`
+  timed out at 600 s under load 21 from other agents (baseline wall 165.6 s, 4978 quads) —
+  needs a re-run on a quiet box.
+
 ## 2026-11-25: v2/v2.1 engine moved behind `AutoRemesher::set_v2_engine(true)`
 
 The default library and CLI path now reproduces the pre-v2 engine (`d1aed13b`)
