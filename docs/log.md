@@ -37,6 +37,16 @@ On `f` after the kernel/driver reboot (RTX 2060 SUPER, CUDA 13.0), artist fast s
   5.0% / 1.17% (odd 5491). Hard-surface (6 cases) is where retopo trails worst: rings
   28.3 vs 51.3, d95 2.81 vs 0.51; organic (14) 38.8 vs 44.8, d95 0.91 vs 0.78.
   Survey and full table: `docs/research/rivals-2026-12-19.md`.
+- **`key` per-island allocation is badly skewed** (verbose per-island quads vs
+  input-area share at a 658-quad target, 14 islands): the two biggest islands get
+  *under* their share — 1,818 input tris / 24% of area / fair 158 → **72 quads**
+  (0.46×, no coverage warning, never re-ran), 19,336 tris / 19% / fair 125 → **59**
+  (0.47×, after a 3× re-run) — while the small 480–600-tri islands (2–3.4% of area,
+  fair 13–22) come out at **2.3–5.7×** their share (39–74 quads) after 4×–10×
+  finer re-runs. Total 935 vs 658. The 19,336-tri bow is an open flat ribbon
+  (0.47 × 0.23 × 0.04 bbox), which is why its coverage keeps failing. Lowering
+  `FINER_RERUN_MIN_TRIANGLES` 96 → 32 does not help: 658-target `key` goes 935 →
+  **1,776 quads** (no warnings, all islands covered) — reverted.
 - **`--model-type hardsurface` is a no-op:** `anvil` with `--model-type hardsurface` and
   default flags is byte-identical to organic (the setter is write-only from upstream;
   only the v2 soft-auto-sharp gate reads `model_type`). `--sharp-edge 30` makes it worse
