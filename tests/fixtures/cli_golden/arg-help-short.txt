@@ -40,7 +40,9 @@ Quality:
   --anisotropy <value>     0 = square quads, 1 = stretch along
                            curvature (default: 1.0, range 0-1)
   --model-type <organic|hardsurface>
-                           Shape hint (default: organic)
+                           Shape hint (default: organic). hardsurface
+                           sets --working-refinement to 3.0 unless that
+                           flag is given explicitly
   --symmetry <off|auto|x|y|z>  Mirror the output across a plane
                            (default: off; auto detects it)
 

@@ -38,16 +38,48 @@ On `f` after the kernel/driver reboot (RTX 2060 SUPER, CUDA 13.0), artist fast s
   28.3 vs 51.3, d95 2.81 vs 0.51; organic (14) 38.8 vs 44.8, d95 0.91 vs 0.78.
   Survey and full table: `docs/research/rivals-2026-12-19.md`.
 - **`key` per-island allocation is badly skewed** (verbose per-island quads vs
-  input-area share at a 658-quad target, 14 islands): the two biggest islands get
-  *under* their share — 1,818 input tris / 24% of area / fair 158 → **72 quads**
-  (0.46×, no coverage warning, never re-ran), 19,336 tris / 19% / fair 125 → **59**
-  (0.47×, after a 3× re-run) — while the small 480–600-tri islands (2–3.4% of area,
-  fair 13–22) come out at **2.3–5.7×** their share (39–74 quads) after 4×–10×
-  finer re-runs. Total 935 vs 658. The 19,336-tri bow is an open flat ribbon
-  (0.47 × 0.23 × 0.04 bbox), which is why its coverage keeps failing. Lowering
-  `FINER_RERUN_MIN_TRIANGLES` 96 → 32 does not help: 658-target `key` goes 935 →
-  **1,776 quads** (no warnings, all islands covered) — reverted.
-- **`--model-type hardsurface` is a no-op:** `anvil` with `--model-type hardsurface` and
+  input-area share, 14 islands): the two biggest islands get *under* their share —
+  1,818 input tris / 24% of area / fair 158 at the 658 target → **72 quads** (0.46×,
+  no coverage warning, never re-ran), 19,336 tris / 19% / fair 125 → **59** (0.47×,
+  after a 3× re-run) — while the small 480–600-tri islands (2–3.4% of area, fair
+  13–22) come out at **2.3–5.7×** their share (39–74 quads) after 4×–10× finer
+  re-runs. Total 935 vs 658. NOTE: those per-island counts are printed from the
+  *final* remesher, which on the default path is the exact-count **retarget pass**
+  (first pass 1,862 quads at 658 → retarget target 233); at 233 the skew is even
+  larger (small islands 6–16× their area share). The 19,336-tri bow is an open flat
+  ribbon (0.47 × 0.23 × 0.04 bbox), which is why its coverage keeps failing.
+  Lowering `FINER_RERUN_MIN_TRIANGLES` 96 → 32 does not help: 658-target `key` goes
+  935 → **1,776 quads** (no warnings, all islands covered) — reverted.
+- **Per-island yield calibration attempt (reverted):** instrumented `finer_rerun` in
+  verbose (fair share, asked tris, got quads, covered) and chained a fair-share aim
+  after the existing miss-aim (aim at `fair_quads` using the measured yield, keep
+  only when still covered and gap ≤ current). Isolated small-island yield is wildly
+  non-monotone (a 598-tri island: target 12 → 6 quads, 24 → 45, 96 → 119), so a
+  covered fair-share aim rarely survives the gap guard; the chained version changed
+  only 2/20 cases (cauldron count 1.63→1.12× but d95 0.78→1.13; ribcage wash) and
+  the whole bench ended d95 median 1.02 → 1.08, so it was reverted. An earlier try
+  that *replaced* the miss-aim instead of chaining it blew axe/key up (1223/1286
+  quads) — the miss-aim is load-bearing.
+- **`--model-type hardsurface` is now wired:** it defaults `--working-refinement` to
+  `3.0` unless `--working-refinement` is given explicitly (organics stay on 2.0,
+  untouched — the 20-case organic bench is byte-identical to baseline: 35.63 /
+  12.084 / 0.985 / 1.55 / 1.045 / 1.016 / 2.933). On the 6 hard-surface artist
+  cases (anvil, axe, barrel, cauldron, key, sword, `--args=--model-type hardsurface`):
+  rings **28.32% → 46.68%**, d95 **2.81 → 1.39**, count **1.38× → 1.25×**, odd
+  1.0, dmax 8.81 → 3.99, 72 s. WR sweep on the hard set: 2.5 → rings 37.98 / d95
+  1.65; 3.0 → 46.68 / 1.39 (best); 3.5 → 41.82 / 1.39. WR 3.0 on the *whole*
+  bench is a loss for organics (key d95 10.48 → 1.62 and axe rings 39 → 78 are big
+  wins, but eye_realistic 59→41, foot_realistic 66→40, hip 50→25), which is why
+  the switch hangs off model type and not the global default. Other hard-set
+  sweeps with the base binary, none better: `--sharp-edge 45` rings 28.85 / d95 1.04
+  / poles 3.44×; `--sharp-edge 60` 28.37 / 2.58 / 1.16×; `--anisotropy 0` 34.67 /
+  3.07; `--adaptivity 0.5` 41.08 / 1.63. Help text and README updated; unit test
+  `hardsurface_defaults_working_refinement_to_three_unless_explicit`; the four
+  `arg-help-*` goldens re-pinned (text-only). Two remesh goldens move with the
+  switch (sphere-hard 196→202 quads, inside the ±8 tolerance; grid-hard-alias
+  309→269, outside) — re-pinned on macOS arm64.
+- **`--model-type hardsurface` was a no-op before the fix above:** `anvil` with
+  `--model-type hardsurface` and
   default flags is byte-identical to organic (the setter is write-only from upstream;
   only the v2 soft-auto-sharp gate reads `model_type`). `--sharp-edge 30` makes it worse
   (hard rings 10.7 vs 28.3, count 1.84×), and 30° polyline `--features` (`bench/angle_features.py`)

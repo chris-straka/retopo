@@ -60,7 +60,8 @@ load; batch directories and `--lods` chains preserve each input's extension).
 ### Presets & Quality Controls
 
 - `--model-type <organic|hardsurface>`: shape hint (default `organic`; also
-  accepts `hard-surface`/`hard_surface`).
+  accepts `hard-surface`/`hard_surface`). `hardsurface` defaults
+  `--working-refinement` to `3.0` (an explicit `--working-refinement` wins).
 - `--edge-scaling <factor>`: average edge length multiplier vs target size
   (`1.0–4.0`, default `1.0`).
 - `--working-refinement <factor>`: working-mesh edges per output edge

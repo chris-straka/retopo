@@ -56,6 +56,9 @@ pub(crate) struct Config {
     pub(crate) target_quads: i32,
     pub(crate) edge_scaling: f64,
     pub(crate) working_refinement: f64,
+    /// Whether `--working-refinement` was given explicitly (so a model-type
+    /// default never overrides it).
+    pub(crate) working_refinement_explicit: bool,
     pub(crate) keep_odd_faces: bool,
     pub(crate) exact_count_off: bool,
     pub(crate) no_finer_rerun: bool,
@@ -88,6 +91,7 @@ impl Default for Config {
             target_quads: 50000,
             edge_scaling: 1.0,
             working_refinement: 2.0,
+            working_refinement_explicit: false,
             no_finer_rerun: false,
             keep_odd_faces: false,
             exact_count_off: false,
@@ -513,6 +517,7 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<Action, ArgsError> {
             "--working-refinement" => {
                 let text = take_value(inline, &mut rest, "--working-refinement")?;
                 config.working_refinement = parse_double(&text, "--working-refinement")?;
+                config.working_refinement_explicit = true;
             }
             "--sharp-edge" => {
                 let text = take_value(inline, &mut rest, "--sharp-edge")?;
@@ -633,6 +638,16 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<Action, ArgsError> {
         return Err(ArgsError::with_pointer(text));
     }
     clamp_ranges(&mut config);
+    // Hard-surface default: the finer working mesh keeps thin ribs, blades
+    // and bevel strips from collapsing (`--model-type hardsurface` was a
+    // no-op before this). Measured on the 6 hard-surface artist cases
+    // (anvil, axe, barrel, cauldron, key, sword): rings 28.3% -> 46.7%,
+    // d95 2.81% -> 1.39%, count 1.38x -> 1.25x; organics keep 2.0
+    // (3.0 there drops eye/foot/hip rings). An explicit
+    // `--working-refinement` always wins.
+    if config.model_type == ModelType::HardSurface && !config.working_refinement_explicit {
+        config.working_refinement = 3.0;
+    }
     Ok(Action::Run(config))
 }
 
@@ -681,7 +696,9 @@ pub(crate) fn print_usage(all: bool) {
         "  --anisotropy <value>     0 = square quads, 1 = stretch along\n",
         "                           curvature (default: 1.0, range 0-1)\n",
         "  --model-type <organic|hardsurface>\n",
-        "                           Shape hint (default: organic)\n",
+        "                           Shape hint (default: organic). hardsurface\n",
+        "                           sets --working-refinement to 3.0 unless that\n",
+        "                           flag is given explicitly\n",
         "  --symmetry <off|auto|x|y|z>  Mirror the output across a plane\n",
         "                           (default: off; auto detects it)\n",
         "\n",
@@ -897,5 +914,44 @@ mod arg_tests {
             panic!("expected Action::Run");
         };
         assert_eq!(explicit_cfg.working_refinement, 2.25);
+    }
+
+    #[test]
+    fn hardsurface_defaults_working_refinement_to_three_unless_explicit() {
+        let Ok(Action::Run(hard_cfg)) = parse_args(&argv(&[
+            "retopo",
+            "-i",
+            "a.obj",
+            "-o",
+            "b.obj",
+            "--model-type",
+            "hardsurface",
+        ])) else {
+            panic!("expected Action::Run");
+        };
+        assert_eq!(hard_cfg.working_refinement, 3.0);
+
+        let Ok(Action::Run(explicit_hard)) = parse_args(&argv(&[
+            "retopo",
+            "-i",
+            "a.obj",
+            "-o",
+            "b.obj",
+            "--model-type",
+            "hardsurface",
+            "--working-refinement",
+            "2.0",
+        ])) else {
+            panic!("expected Action::Run");
+        };
+        assert_eq!(explicit_hard.working_refinement, 2.0);
+
+        // Organic stays at the 2.0 default.
+        let Ok(Action::Run(organic_cfg)) =
+            parse_args(&argv(&["retopo", "-i", "a.obj", "-o", "b.obj"]))
+        else {
+            panic!("expected Action::Run");
+        };
+        assert_eq!(organic_cfg.working_refinement, 2.0);
     }
 }
