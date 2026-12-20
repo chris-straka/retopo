@@ -240,6 +240,9 @@ impl AutoRemesher {
     /// A covered finer re-run whose quads exceed its ask by more than this
     /// factor runs once more, aimed at the miss.
     pub const FINER_RERUN_MAX_OVERSHOOT: f64 = 1.25;
+    /// Largest input-surface gap (95th percentile) a fair-share shrink may
+    /// cost, as a multiple of the covered run it replaces.
+    pub const FINER_RERUN_CAP_GAP_FACTOR: f64 = 1.25;
     /// Smallest target (triangles) a finer re-run asks for.
     pub const FINER_RERUN_MIN_TRIANGLES: usize = 96;
 }

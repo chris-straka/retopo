@@ -1184,6 +1184,26 @@ impl AutoRemesher {
         (radius > 0.0 && radius.is_finite()).then_some(radius)
     }
 
+    /// Shrink target for a covered finer re-run that overshoots the
+    /// island's fair share: `asked` (triangles) scaled by the measured
+    /// yield `fair_quads / got_quads`, floored at
+    /// [`Self::FINER_RERUN_MIN_TRIANGLES`]. `None` when the run is within
+    /// [`Self::FINER_RERUN_MAX_OVERSHOOT`] of fair or already at the floor.
+    pub(crate) fn finer_rerun_cap_target(
+        asked: usize,
+        fair_quads: f64,
+        got_quads: f64,
+    ) -> Option<usize> {
+        let fair_quads = fair_quads.max(1.0);
+        let got_quads = got_quads.max(1.0);
+        if got_quads <= fair_quads * Self::FINER_RERUN_MAX_OVERSHOOT {
+            return None;
+        }
+        let aimed = ((asked as f64) * fair_quads / got_quads).round() as usize;
+        let aimed = aimed.max(Self::FINER_RERUN_MIN_TRIANGLES);
+        (aimed < asked).then_some(aimed)
+    }
+
     /// Triangle targets of the finer re-runs for one island, in order: its
     /// fair share times each [`AutoRemesher::FINER_RERUN_DENSITY`] step,
     /// then, for a closed part of tube radius `thickness` that still needs
@@ -1282,7 +1302,7 @@ impl AutoRemesher {
                 // fewer quads than the island already has never counts (a
                 // coarse box keeps its corners exactly and would pass).
                 let floor = thread.remeshed_quads.len().max(1);
-                let run = |target: usize| -> Option<AutoRemesher> {
+                let run = |target: usize, min_quads: usize| -> Option<AutoRemesher> {
                     if self.retry_budget_exhausted(remesh_started) {
                         return None;
                     }
@@ -1290,7 +1310,7 @@ impl AutoRemesher {
                     sub.inherit_island_settings(self, &ctx.density);
                     sub.set_retry_budget(self.remaining_retry_budget(remesh_started));
                     sub.set_target_triangle_count(target);
-                    (sub.remesh() && sub.remeshed_quads.len() > floor).then_some(sub)
+                    (sub.remesh() && sub.remeshed_quads.len() > min_quads).then_some(sub)
                 };
                 let covered_by =
                     |sub: &AutoRemesher| sub.coverage_reports.iter().all(|r| r.recovered);
@@ -1303,7 +1323,7 @@ impl AutoRemesher {
                     if self.retry_budget_exhausted(remesh_started) {
                         return;
                     }
-                    let Some(mut sub) = run(target) else {
+                    let Some(mut sub) = run(target, floor) else {
                         continue;
                     };
                     let mut covered = covered_by(&sub);
@@ -1316,13 +1336,73 @@ impl AutoRemesher {
                     if covered && miss > Self::FINER_RERUN_MAX_OVERSHOOT {
                         let aimed =
                             ((target as f64 / miss) as usize).max(Self::FINER_RERUN_MIN_TRIANGLES);
-                        if let Some(again) = run(aimed).filter(|s| covered_by(s)) {
+                        if let Some(again) = run(aimed, floor).filter(|s| covered_by(s)) {
                             sub = again;
                             asked = aimed;
                         }
                     }
                     covered = covered || covered_by(&sub);
+                    // Prefer count fidelity once the island is covered: a
+                    // covered rung that overshoots the island's fair share
+                    // goes again aimed at the fair share with the measured
+                    // yield, and the aimed run is kept when it still covers
+                    // and is no further from the input surface (95th
+                    // percentile) than the run it replaces.
+                    if covered {
+                        let fair_quads = (fair / 2.0).max(1.0);
+                        let got = sub.remeshed_quads.len() as f64;
+                        if let Some(aimed) = Self::finer_rerun_cap_target(asked, fair_quads, got) {
+                            let gap_before = Self::input_gap_p95(
+                                ctx,
+                                &sub.remeshed_vertices,
+                                &sub.remeshed_quads,
+                            );
+                            // The cap shrinks the ask, so allow fewer
+                            // quads than the main-pass floor: only
+                            // covered and non-empty matter here.
+                            if let Some(again) = run(aimed, 0).filter(|s| covered_by(s)) {
+                                let gap_after = Self::input_gap_p95(
+                                    ctx,
+                                    &again.remeshed_vertices,
+                                    &again.remeshed_quads,
+                                );
+                                let accept =
+                                    gap_after <= gap_before * Self::FINER_RERUN_CAP_GAP_FACTOR;
+                                if self.verbose {
+                                    eprintln!(
+                                        "finer-rerun cap island {}: {}q (gap {:.4}) -> {}q (gap {:.4}), {}",
+                                        thread.island_index,
+                                        got,
+                                        gap_before,
+                                        again.remeshed_quads.len(),
+                                        gap_after,
+                                        if accept {
+                                            "kept the fair-share run"
+                                        } else {
+                                            "kept the covered run"
+                                        },
+                                    );
+                                }
+                                if accept {
+                                    sub = again;
+                                    asked = aimed;
+                                }
+                            }
+                        }
+                    }
                     let multiple = (asked as f64 / fair.max(1.0)).round().max(1.0);
+                    if self.verbose {
+                        eprintln!(
+                            "finer-rerun island {}: fair {:.1} quads, rung {} tris, asked {} tris, got {} quads, covered {}, ratio {:.2}x",
+                            thread.island_index,
+                            fair / 2.0,
+                            target,
+                            asked,
+                            sub.remeshed_quads.len(),
+                            covered,
+                            (sub.remeshed_quads.len() as f64) / (fair / 2.0).max(1.0),
+                        );
+                    }
                     let gap = Self::input_gap_p95(ctx, &sub.remeshed_vertices, &sub.remeshed_quads);
                     if covered || gap < best_gap {
                         best_gap = gap;

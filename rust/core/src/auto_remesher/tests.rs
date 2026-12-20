@@ -864,6 +864,33 @@ mod finer_rerun_tests {
     }
 
     #[test]
+    fn cap_target_shrinks_only_covered_overshoots() {
+        // axe's blade: asked 511 tris, fair 164.7 quads, got 568 -> a
+        // ~148-triangle ask (the measured-yield scale down), not the 511.
+        assert_eq!(
+            AutoRemesher::finer_rerun_cap_target(511, 164.7, 568.0),
+            Some(148)
+        );
+        // Within 1.25x of fair: left alone.
+        assert_eq!(
+            AutoRemesher::finer_rerun_cap_target(511, 164.7, 200.0),
+            None
+        );
+        // A small island's fair share is under the ladder floor: the scaled
+        // aim clamps to FINER_RERUN_MIN_TRIANGLES, which equals the ask, so
+        // there is nothing smaller to ask for.
+        assert_eq!(
+            AutoRemesher::finer_rerun_cap_target(96, 4.6, 74.0),
+            None
+        );
+        // An ask above the floor does shrink, but never below the floor.
+        assert_eq!(
+            AutoRemesher::finer_rerun_cap_target(300, 4.6, 74.0),
+            Some(AutoRemesher::FINER_RERUN_MIN_TRIANGLES)
+        );
+    }
+
+    #[test]
     fn zero_retry_budget_skips_finer_rerun() {
         let (vertices, triangles) = ring_beside_ball();
         let mut r = AutoRemesher::new(&vertices, &triangles);
