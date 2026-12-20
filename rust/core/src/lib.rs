@@ -46,6 +46,8 @@ pub(crate) mod par;
 // Native Rust decimator (noise-stable meshoptimizer port; the only
 // decimator since the item-6 flip).
 pub mod decimator;
+// Automatic hard-surface vs organic chooser (`--model-type auto`).
+pub mod model_type_guess;
 // Wave 3 lane: rs-autoremesher (native decimator since the item-6 flip;
 // the meshoptimizer FFI is gone).
 pub mod auto_remesher;

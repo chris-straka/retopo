@@ -66,7 +66,9 @@ pub(crate) struct Config {
     pub(crate) smooth_normal_degrees: f64,
     pub(crate) adaptivity: f64,
     pub(crate) anisotropy: f64,
-    pub(crate) model_type: ModelType,
+    /// Requested `--model-type`: `None` is `auto` (the chooser decides per
+    /// loaded mesh from its planar-vertex share).
+    pub(crate) model_type: Option<ModelType>,
     pub(crate) symmetry: Symmetry,
     pub(crate) guides: Option<PathBuf>,
     pub(crate) features: Option<PathBuf>,
@@ -99,7 +101,7 @@ impl Default for Config {
             smooth_normal_degrees: 0.0,
             adaptivity: 1.0,
             anisotropy: 1.0,
-            model_type: ModelType::Organic,
+            model_type: None,
             symmetry: Symmetry::Off,
             guides: None,
             features: None,
@@ -335,12 +337,13 @@ fn parse_symmetry(text: &str) -> Result<Symmetry, CliError> {
     }
 }
 
-fn parse_model_type(text: &str) -> Result<ModelType, CliError> {
+fn parse_model_type(text: &str) -> Result<Option<ModelType>, CliError> {
     match text {
-        "organic" => Ok(ModelType::Organic),
-        "hardsurface" | "hard-surface" | "hard_surface" => Ok(ModelType::HardSurface),
+        "auto" => Ok(None),
+        "organic" => Ok(Some(ModelType::Organic)),
+        "hardsurface" | "hard-surface" | "hard_surface" => Ok(Some(ModelType::HardSurface)),
         _ => Err(CliError::usage(format!(
-            "retopo: error: --model-type expects 'organic' or 'hardsurface', got '{text}'."
+            "retopo: error: --model-type expects 'auto', 'organic' or 'hardsurface', got '{text}'."
         ))),
     }
 }
@@ -638,14 +641,14 @@ pub(crate) fn parse_args(argv: &[String]) -> Result<Action, ArgsError> {
         return Err(ArgsError::with_pointer(text));
     }
     clamp_ranges(&mut config);
-    // Hard-surface default: the finer working mesh keeps thin ribs, blades
-    // and bevel strips from collapsing (`--model-type hardsurface` was a
-    // no-op before this). Measured on the 6 hard-surface artist cases
-    // (anvil, axe, barrel, cauldron, key, sword): rings 28.3% -> 46.7%,
-    // d95 2.81% -> 1.39%, count 1.38x -> 1.25x; organics keep 2.0
-    // (3.0 there drops eye/foot/hip rings). An explicit
-    // `--working-refinement` always wins.
-    if config.model_type == ModelType::HardSurface && !config.working_refinement_explicit {
+    // `--model-type` defaults to `auto`: per loaded mesh the chooser
+    // (`retopo_core::model_type_guess`) picks hard-surface on planar-faceted
+    // inputs. Hard-surface then defaults `--working-refinement` to 3.0 (the
+    // finer working mesh keeps thin ribs, blades and bevel strips from
+    // collapsing) unless `--working-refinement` was given explicitly. An
+    // explicit `--model-type hardsurface` sets the same 3.0 default here; the
+    // auto resolution happens in `run` once the mesh is loaded.
+    if config.model_type == Some(ModelType::HardSurface) && !config.working_refinement_explicit {
         config.working_refinement = 3.0;
     }
     Ok(Action::Run(config))
@@ -695,10 +698,14 @@ pub(crate) fn print_usage(all: bool) {
         "                           (default: 1.0, range 0-1)\n",
         "  --anisotropy <value>     0 = square quads, 1 = stretch along\n",
         "                           curvature (default: 1.0, range 0-1)\n",
-        "  --model-type <organic|hardsurface>\n",
-        "                           Shape hint (default: organic). hardsurface\n",
-        "                           sets --working-refinement to 3.0 unless that\n",
-        "                           flag is given explicitly\n",
+        "  --model-type <auto|organic|hardsurface>\n",
+        "                           Shape hint (default: auto). auto picks\n",
+        "                           hardsurface for planar-faceted props with\n",
+        "                           uneven triangles (chooser: share of verts\n",
+        "                           with all incident faces within 2 deg is\n",
+        "                           >= 0.25 and triangle-area CV >= 0.45).\n",
+        "                           hardsurface sets --working-refinement to 3.0\n",
+        "                           unless that flag is given explicitly\n",
         "  --symmetry <off|auto|x|y|z>  Mirror the output across a plane\n",
         "                           (default: off; auto detects it)\n",
         "\n",

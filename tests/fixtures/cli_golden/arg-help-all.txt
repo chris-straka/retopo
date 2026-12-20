@@ -39,10 +39,14 @@ Quality:
                            (default: 1.0, range 0-1)
   --anisotropy <value>     0 = square quads, 1 = stretch along
                            curvature (default: 1.0, range 0-1)
-  --model-type <organic|hardsurface>
-                           Shape hint (default: organic). hardsurface
-                           sets --working-refinement to 3.0 unless that
-                           flag is given explicitly
+  --model-type <auto|organic|hardsurface>
+                           Shape hint (default: auto). auto picks
+                           hardsurface for planar-faceted props with
+                           uneven triangles (chooser: share of verts
+                           with all incident faces within 2 deg is
+                           >= 0.25 and triangle-area CV >= 0.45).
+                           hardsurface sets --working-refinement to 3.0
+                           unless that flag is given explicitly
   --symmetry <off|auto|x|y|z>  Mirror the output across a plane
                            (default: off; auto detects it)
 

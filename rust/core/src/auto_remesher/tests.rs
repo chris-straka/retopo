@@ -879,10 +879,7 @@ mod finer_rerun_tests {
         // A small island's fair share is under the ladder floor: the scaled
         // aim clamps to FINER_RERUN_MIN_TRIANGLES, which equals the ask, so
         // there is nothing smaller to ask for.
-        assert_eq!(
-            AutoRemesher::finer_rerun_cap_target(96, 4.6, 74.0),
-            None
-        );
+        assert_eq!(AutoRemesher::finer_rerun_cap_target(96, 4.6, 74.0), None);
         // An ask above the floor does shrink, but never below the floor.
         assert_eq!(
             AutoRemesher::finer_rerun_cap_target(300, 4.6, 74.0),

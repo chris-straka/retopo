@@ -2,5 +2,5 @@ exit: Some(2)
 --- stdout ---
 
 --- stderr ---
-retopo: error: --model-type expects 'organic' or 'hardsurface', got 'nurbs'.
+retopo: error: --model-type expects 'auto', 'organic' or 'hardsurface', got 'nurbs'.
 

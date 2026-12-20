@@ -25,6 +25,47 @@ hand-made game creatures and characters (CC0/CC-BY, benchmark use only),
 turned into what a generator gives (dense, triangulated, parts fused),
 remeshed, and compared with the pro mesh and bent with the pro's rig.
 
+## 2026-12-20: `--model-type auto` chooser (default path gets the hardsurface gain)
+
+- **The chooser (`retopo_core::model_type_guess::guess_model_type`, new file):** decides
+  hard-surface vs organic per loaded mesh from two measured input statistics, both of
+  which must hold: (1) `planar_vertex_share` = share of vertices whose incident faces are
+  all coplanar within 2° ≥ `HARD_SURFACE_PLANAR_VERTEX_SHARE` 0.25; (2)
+  `triangle_area_cv` = coefficient of variation of triangle area ≥ `HARD_SURFACE_AREA_CV`
+  0.45. One clause alone was not enough: the artist hard props are planar 0.400-0.814
+  (sword 0.400, cauldron 0.648, barrel 0.674, key 0.681, axe 0.725, anvil 0.819) and
+  organics 0.000-0.100 (head_realistic 0.004 … skull_planar 0.100; the 3 full bodies
+  0.004-0.005), but the gate's uniformly tessellated CAD `fandisk.obj` scores planar
+  0.611 — clause 2 separates it (area CV 0.31 vs hard props 0.61-5.77, or 0.45 for a
+  regular box). `fandisk.obj` stays on the organic path because WR 3.0 **regresses** it
+  (5000 deform volume loss 33.38 → 34.12 and 51.91 → 53.01, counts 1217 → 1059 at 1k);
+  re-pinning the gate would have lowered a floor.
+- **Wiring:** `--model-type` now accepts `auto` (the default; `Config::model_type` is
+  `Option<ModelType>`, `None` = auto), resolved per loaded mesh in `run::resolve_model`
+  (verbose logs `model-type auto: … (planar vertex share … vs 0.25, area CV … vs 0.45)`;
+  the `--report` line shows the resolved type, `Model type: hardsurface (auto)`). An
+  explicit `--model-type organic|hardsurface` or `--working-refinement` always wins;
+  `hardsurface` still defaults `--working-refinement` to 3.0. Help text and README
+  updated; `arg-help-*` and `arg-modeltype-bad` goldens re-pinned (text only).
+- **20-case artist bench, no `--args`:** all 20 — rings **median 44.55** / mean 41.08
+  (was median 36.10 / mean 37.23), d95 median 1.011 / mean 1.142 (was 1.016 / 1.037),
+  count median 1.06 / mean 1.19 (was 1.04 / 1.18), flow median 10.68 / mean 12.08.
+  Hard 6 — rings median **44.55** (was 35.75), mean 46.48 (was 33.67), d95 median 1.344 /
+  mean 1.710, count median 1.25 (was 1.41). **Organic 14: byte-identical to the previous
+  run — 0 cases changed** (rings median 41.65, d95 0.820, count 1.04). Per-case hard
+  changes: axe rings 39.3 → 78.6, key 57.6 → 81.8 (d95 1.82 → 1.63), barrel 38.9 → 50.0,
+  cauldron 29.1 → 20.3 (d95 0.75 → 1.06, count 1.66 → 1.17), sword 32.6 → 39.1,
+  anvil 4.5 → 9.1 (d95 1.60 → 4.11).
+- **Tests:** core unit tests in `model_type_guess.rs` (panel-plus-bevel prop is
+  hardsurface, uniform flat grid/box is not, curved grid & octahedron are organic,
+  degenerate/empty safe); CLI `run::model_chooser_tests` (auto resolves per mesh;
+  explicit `--model-type`/`--working-refinement` win; `--model-type auto` parses);
+  `hardsurface_defaults_working_refinement_to_three_unless_explicit` kept.
+  `cargo test -p retopo_core --lib` 61 pass (the 1 failure is the known Linux
+  float-bit `dropped_claw_trips_patch_bar`, also red on a clean tree).
+  `remesh_contract` on Linux has the same 8 pre-existing float-bit mismatches as the clean
+  tree (no new ones; box fixture area CV 0.00 so `box-cage` stays organic).
+
 ## 2026-12-19: survey table on one basis; finer-rerun fair-share cap (gap-gated)
 
 - **Survey table fix:** `bench/artist/run.py`'s printed line mixes means (rings/flow/odd/

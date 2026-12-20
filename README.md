@@ -59,9 +59,13 @@ load; batch directories and `--lods` chains preserve each input's extension).
 
 ### Presets & Quality Controls
 
-- `--model-type <organic|hardsurface>`: shape hint (default `organic`; also
-  accepts `hard-surface`/`hard_surface`). `hardsurface` defaults
-  `--working-refinement` to `3.0` (an explicit `--working-refinement` wins).
+- `--model-type <auto|organic|hardsurface>`: shape hint (default `auto`; also
+  accepts `hard-surface`/`hard_surface`). `auto` picks `hardsurface` per input
+  mesh when the share of vertices whose incident faces are all coplanar within
+  2° is ≥ 0.25 (planar-faceted inputs: artist-bench organic max 0.10 vs
+  hard-surface min 0.40). `hardsurface` defaults `--working-refinement` to
+  `3.0` (an explicit `--working-refinement` always wins), and the chosen type
+  is printed in the `--report` file (`Model type: hardsurface (auto)`).
 - `--edge-scaling <factor>`: average edge length multiplier vs target size
   (`1.0–4.0`, default `1.0`).
 - `--working-refinement <factor>`: working-mesh edges per output edge

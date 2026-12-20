@@ -317,9 +317,72 @@ fn calibrated_with_budget(
     }
 }
 
+/// The per-mesh model settings: `--model-type` (or the chooser's verdict
+/// when it is `auto`) and the resulting `--working-refinement`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ResolvedModel {
+    model_type: ModelType,
+    working_refinement: f64,
+    /// `true` when the model type came from the chooser, not the flag.
+    auto: bool,
+}
+
+/// Resolve `--model-type auto` against the loaded mesh: the chooser
+/// (`retopo_core::model_type_guess`) picks hard-surface when the share of
+/// vertices whose incident faces are all coplanar within 2 degrees is at
+/// least 0.25 and the triangle-area CV is at least 0.45 (artist-bench: hard
+/// props planar 0.400-0.814, CV 0.61-5.77; organics planar at most 0.100;
+/// the uniformly tessellated CAD gate model `fandisk.obj` is planar 0.611
+/// but CV 0.31, so it stays organic). Hard-surface then defaults
+/// `--working-refinement` to 3.0 (the finer working mesh keeps thin ribs,
+/// blades and bevel strips from collapsing) unless `--working-refinement`
+/// was given explicitly. An explicit `--model-type` or
+/// `--working-refinement` always wins.
+fn resolve_model(config: &Config, vertices: &[Vector3], triangles: &[Vec<usize>]) -> ResolvedModel {
+    let (model_type, auto, share, area_cv, threshold) = match config.model_type {
+        Some(t) => (t, false, 0.0, 0.0, 0.0),
+        None => {
+            let guess = retopo_core::model_type_guess::guess_model_type(vertices, triangles);
+            (
+                if guess.hardsurface {
+                    ModelType::HardSurface
+                } else {
+                    ModelType::Organic
+                },
+                true,
+                guess.planar_vertex_share,
+                guess.triangle_area_cv,
+                guess.threshold,
+            )
+        }
+    };
+    if config.verbose && auto {
+        eprintln!(
+            "  model-type auto: {} (planar vertex share {:.3} vs {:.2}, area CV {:.2} vs {:.2})",
+            model_type_name(model_type),
+            share,
+            threshold,
+            area_cv,
+            retopo_core::model_type_guess::HARD_SURFACE_AREA_CV
+        );
+    }
+    let working_refinement =
+        if model_type == ModelType::HardSurface && !config.working_refinement_explicit {
+            3.0
+        } else {
+            config.working_refinement
+        };
+    ResolvedModel {
+        model_type,
+        working_refinement,
+        auto,
+    }
+}
+
 fn configure_remesher(
     remesher: &mut AutoRemesher,
     config: &Config,
+    resolved: &ResolvedModel,
     guides: Vec<Vec<Vector3>>,
     features: Vec<Vec<Vector3>>,
     density: &[f64],
@@ -332,13 +395,13 @@ fn configure_remesher(
     remesher.set_sharp_polylines(features);
     remesher.set_density_multipliers(density);
     remesher.set_dipoles(config.dipoles);
-    remesher.set_working_refinement(config.working_refinement);
+    remesher.set_working_refinement(resolved.working_refinement);
     remesher.set_fill_odd_faces(!config.keep_odd_faces);
     remesher.set_finer_rerun(!config.no_finer_rerun);
     if config.edge_scaling > 0.0 {
         remesher.set_scaling(config.edge_scaling);
     }
-    remesher.set_model_type(config.model_type);
+    remesher.set_model_type(resolved.model_type);
     remesher.set_gradient_adaptivity(config.adaptivity);
     remesher.set_anisotropy(config.anisotropy);
     remesher.set_sharp_edge_degrees(config.sharp_edge_degrees);
@@ -380,6 +443,7 @@ fn remesh_loaded_mesh(
     }
 
     let positive_quads = target_quads.max(0) as usize;
+    let resolved = resolve_model(config, vertices, triangles);
     let density = density_with_skeleton(
         constraints,
         vertices,
@@ -391,6 +455,7 @@ fn remesh_loaded_mesh(
     configure_remesher(
         &mut remesher,
         config,
+        &resolved,
         constraints.guides.clone(),
         constraints.features.clone(),
         &density,
@@ -410,6 +475,7 @@ fn remesh_loaded_mesh(
         configure_remesher(
             &mut r,
             config,
+            &resolved,
             constraints.guides.clone(),
             constraints.features.clone(),
             &density,
@@ -480,6 +546,11 @@ fn model_type_name(model_type: ModelType) -> &'static str {
     }
 }
 
+/// `--model-type` as reported: the explicit flag value or `auto`.
+fn requested_model_type_name(model_type: Option<ModelType>) -> &'static str {
+    model_type.map_or("auto", model_type_name)
+}
+
 fn write_multi_header(report: &mut Report, config: &Config) {
     report.line("retopo Report");
     report.line("==================");
@@ -497,7 +568,7 @@ fn write_multi_header(report: &mut Report, config: &Config) {
     report.line(&format!("Anisotropy: {}", g_format(config.anisotropy)));
     report.line(&format!(
         "Model type: {}",
-        model_type_name(config.model_type)
+        requested_model_type_name(config.model_type)
     ));
     report.blank();
 }
@@ -1007,6 +1078,7 @@ pub(crate) fn run_single_mode(config: &Config) -> i32 {
     }
 
     let positive_quads = config.target_quads.max(0) as usize;
+    let resolved = resolve_model(config, &loaded.vertices, &loaded.triangles);
     let density = density_with_skeleton(
         &constraints,
         &loaded.vertices,
@@ -1018,6 +1090,7 @@ pub(crate) fn run_single_mode(config: &Config) -> i32 {
     configure_remesher(
         &mut remesher,
         config,
+        &resolved,
         constraints.guides.clone(),
         constraints.features.clone(),
         &density,
@@ -1037,6 +1110,7 @@ pub(crate) fn run_single_mode(config: &Config) -> i32 {
         configure_remesher(
             &mut r,
             config,
+            &resolved,
             constraints.guides.clone(),
             constraints.features.clone(),
             &density,
@@ -1152,8 +1226,9 @@ pub(crate) fn run_single_mode(config: &Config) -> i32 {
         report.line(&format!("Adaptivity: {}", g_format(config.adaptivity)));
         report.line(&format!("Anisotropy: {}", g_format(config.anisotropy)));
         report.line(&format!(
-            "Model type: {}",
-            model_type_name(config.model_type)
+            "Model type: {}{}",
+            model_type_name(resolved.model_type),
+            if resolved.auto { " (auto)" } else { "" }
         ));
         report.blank();
         report.line("Results:");
@@ -1173,6 +1248,129 @@ pub(crate) fn run_single_mode(config: &Config) -> i32 {
     }
 
     0
+}
+
+#[cfg(test)]
+mod model_chooser_tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Config {
+        let mut argv: Vec<String> = vec![
+            "retopo".to_string(),
+            "-i".into(),
+            "a.obj".into(),
+            "-o".into(),
+            "b.obj".into(),
+        ];
+        argv.extend(args.iter().map(|s| s.to_string()));
+        match crate::args::parse_args(&argv) {
+            Ok(crate::args::Action::Run(cfg)) => cfg,
+            _ => panic!("expected Action::Run for {args:?}"),
+        }
+    }
+
+    /// A flat panel plus a thin 90-degree bevel strip: planar facets with
+    /// triangle areas spanning orders of magnitude (hard-surface prop).
+    fn panel_and_bevel() -> (Vec<Vector3>, Vec<Vec<usize>>) {
+        let mut v = Vec::new();
+        let mut t = Vec::new();
+        for j in 0..=2 {
+            for i in 0..=2 {
+                v.push(Vector3::new(i as f64 * 5.0, j as f64 * 5.0, 0.0));
+            }
+        }
+        for j in 0..2usize {
+            for i in 0..2usize {
+                let a = j * 3 + i;
+                t.push(vec![a, a + 1, a + 4]);
+                t.push(vec![a, a + 4, a + 3]);
+            }
+        }
+        let base = v.len();
+        let n = 20usize;
+        for i in 0..=n {
+            v.push(Vector3::new(i as f64 * 0.5, 10.0, 0.0));
+            v.push(Vector3::new(i as f64 * 0.5, 10.0, 0.1));
+        }
+        for i in 0..n {
+            let a = base + 2 * i;
+            t.push(vec![a, a + 2, a + 3]);
+            t.push(vec![a, a + 3, a + 1]);
+        }
+        (v, t)
+    }
+
+    fn curved_grid(n: usize) -> (Vec<Vector3>, Vec<Vec<usize>>) {
+        let mut v = Vec::new();
+        for j in 0..=n {
+            for i in 0..=n {
+                let (i, j) = (i as f64, j as f64);
+                v.push(Vector3::new(i, j, 0.1 * i.sin() * j.cos()));
+            }
+        }
+        let mut t = Vec::new();
+        for j in 0..n {
+            for i in 0..n {
+                let a = j * (n + 1) + i;
+                t.push(vec![a, a + 1, a + n + 2]);
+                t.push(vec![a, a + n + 2, a + n + 1]);
+            }
+        }
+        (v, t)
+    }
+
+    #[test]
+    fn auto_picks_hardsurface_on_planar_facets_and_organic_on_curved() {
+        // Default `--model-type` is auto (None): the chooser decides.
+        let cfg = parse(&[]);
+        assert_eq!(cfg.model_type, None);
+
+        let (fv, ft) = panel_and_bevel();
+        let flat = resolve_model(&cfg, &fv, &ft);
+        assert_eq!(flat.model_type, ModelType::HardSurface, "{flat:?}");
+        assert!(flat.auto);
+        assert_eq!(flat.working_refinement, 3.0);
+
+        let (cv, ct) = curved_grid(8);
+        let curved = resolve_model(&cfg, &cv, &ct);
+        assert_eq!(curved.model_type, ModelType::Organic, "{curved:?}");
+        assert!(curved.auto);
+        assert_eq!(curved.working_refinement, 2.0);
+    }
+
+    #[test]
+    fn explicit_model_type_and_working_refinement_win_over_the_chooser() {
+        let (fv, ft) = panel_and_bevel();
+
+        // Explicit organic on a planar-faceted mesh: 2.0, no auto.
+        let organic = parse(&["--model-type", "organic"]);
+        let r = resolve_model(&organic, &fv, &ft);
+        assert_eq!(r.model_type, ModelType::Organic);
+        assert!(!r.auto);
+        assert_eq!(r.working_refinement, 2.0);
+
+        // Explicit hardsurface: 3.0 even on a curved mesh.
+        let (cv, ct) = curved_grid(8);
+        let hard = parse(&["--model-type", "hardsurface"]);
+        let r = resolve_model(&hard, &cv, &ct);
+        assert_eq!(r.model_type, ModelType::HardSurface);
+        assert!(!r.auto);
+        assert_eq!(r.working_refinement, 3.0);
+
+        // Explicit working refinement always wins over the auto verdict.
+        let pinned = parse(&["--working-refinement", "2.0"]);
+        let r = resolve_model(&pinned, &fv, &ft);
+        assert_eq!(r.model_type, ModelType::HardSurface);
+        assert!(r.auto);
+        assert_eq!(r.working_refinement, 2.0);
+
+        // Auto is also accepted by name.
+        let auto = parse(&["--model-type", "auto"]);
+        assert_eq!(auto.model_type, None);
+        let r = resolve_model(&auto, &fv, &ft);
+        assert_eq!(r.model_type, ModelType::HardSurface);
+        assert!(r.auto);
+    }
 }
 
 #[cfg(test)]
