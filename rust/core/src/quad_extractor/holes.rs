@@ -217,6 +217,12 @@ impl<'a> QuadExtractor<'a> {
         // `fix_hole_with_quads` mutates it through `this`).
         self.search_boundaries(&self.half_edges.clone(), &mut loops);
         if !self.v2_repairs {
+            // Fallback closer for loops the quad capper could not finish: on a
+            // closed working mesh a loop with open edges left after
+            // `fix_hole_with_quads` is a hole the old path left watertight-free
+            // (the v2 path already calls `close_remaining_hole` for these).
+            let closed_working = self.working_boundary_positions().is_empty();
+            let mut vertex_normals: Option<Vec<Vector3>> = None;
             for loop_ in &mut loops {
                 if loop_.len() > 65 {
                     self.diagnose(|| format!("Ignore long hole at length:{}\n", loop_.len()));
@@ -230,6 +236,12 @@ impl<'a> QuadExtractor<'a> {
                 // Continue only on a genuine uncapped remainder.
                 if loop_.len() > 4 {
                     self.fix_hole_with_quads(loop_, false);
+                }
+                if closed_working && loop_.len() >= 3 && self.loop_has_open_edges(loop_) {
+                    let normals = vertex_normals
+                        .get_or_insert_with(|| self.compute_remeshed_vertex_normals())
+                        .clone();
+                    self.close_remaining_hole(loop_, &normals);
                 }
             }
             return;
@@ -1265,5 +1277,80 @@ mod tests {
             }
         }
         assert_eq!(open_inner, 0, "80-edge hole must be completely closed");
+    }
+
+    /// Ring of n quads around an n-vertex hole, inner ring lifted alternately
+    /// by `zamp` so the loop is non-planar; the v1 (default) 2D shadow check
+    /// rejects every `fix_hole_with_quads` candidate, so the loop is left open
+    /// unless `fix_holes` finishes it with `close_remaining_hole`.
+    fn ring_with_nonplanar_hole(n: usize, zamp: f64) -> (Vec<Vector3>, Vec<Vec<usize>>) {
+        let mut verts = Vec::with_capacity(2 * n);
+        for i in 0..n {
+            let ang = 2.0 * std::f64::consts::PI * (i as f64) / (n as f64);
+            let z = if i % 2 == 1 { zamp } else { -zamp };
+            verts.push(Vector3::new(ang.cos(), ang.sin(), z));
+        }
+        for i in 0..n {
+            let ang = 2.0 * std::f64::consts::PI * (i as f64) / (n as f64);
+            verts.push(Vector3::new(2.0 * ang.cos(), 2.0 * ang.sin(), 0.0));
+        }
+        let mut faces = Vec::with_capacity(n);
+        for i in 0..n {
+            let j = (i + 1) % n;
+            faces.push(vec![n + i, n + j, j, i]);
+        }
+        (verts, faces)
+    }
+
+    #[test]
+    fn v1_fix_holes_closes_leftover_loop_with_fallback_closer() {
+        let (wverts, wtris, wuvs) = closed_cube_working_mesh();
+        let n = 12usize;
+
+        // Default path (v2_repairs=false): the legacy capper alone leaves the
+        // inner loop open (2D shadow test sees the lifted ring points inside
+        // every candidate quad).
+        let mut ext = QuadExtractor::new(&wverts, &wtris, &wuvs);
+        let (verts, faces) = ring_with_nonplanar_hole(n, 0.4);
+        ext.remeshed_vertices = verts;
+        ext.remeshed_polygons = faces;
+        ext.rebuild_half_edges();
+        let mut loops = Vec::new();
+        ext.search_boundaries(&ext.half_edges.clone(), &mut loops);
+        let mut inner = loops
+            .iter()
+            .find(|l| l.iter().all(|&v| v < n))
+            .cloned()
+            .expect("inner hole loop");
+        ext.fix_hole_with_quads(&mut inner, true);
+        if inner.len() > 4 {
+            ext.fix_hole_with_quads(&mut inner, false);
+        }
+        assert!(
+            ext.loop_has_open_edges(&inner),
+            "fixture: legacy capper must leave the loop open"
+        );
+
+        // fix_holes on the default path now finishes it with close_remaining_hole.
+        let mut ext2 = QuadExtractor::new(&wverts, &wtris, &wuvs);
+        assert!(!ext2.v2_repairs);
+        let (verts2, faces2) = ring_with_nonplanar_hole(n, 0.4);
+        ext2.remeshed_vertices = verts2;
+        ext2.remeshed_polygons = faces2;
+        ext2.rebuild_half_edges();
+        ext2.fix_holes();
+        ext2.rebuild_half_edges();
+        let mut inner_open = 0usize;
+        for &(u, v) in &ext2.half_edges {
+            if u < n && v < n && !ext2.half_edges.contains(&(v, u)) {
+                inner_open += 1;
+            }
+        }
+        assert_eq!(inner_open, 0, "inner hole must be closed by the fallback");
+        assert!(
+            ext2.remeshed_polygons.len() > n,
+            "the cap must add faces: {}",
+            ext2.remeshed_polygons.len()
+        );
     }
 }
