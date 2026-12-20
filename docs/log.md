@@ -56,6 +56,13 @@ remeshed, and compared with the pro mesh and bent with the pro's rig.
   changes: axe rings 39.3 → 78.6, key 57.6 → 81.8 (d95 1.82 → 1.63), barrel 38.9 → 50.0,
   cauldron 29.1 → 20.3 (d95 0.75 → 1.06, count 1.66 → 1.17), sword 32.6 → 39.1,
   anvil 4.5 → 9.1 (d95 1.60 → 4.11).
+- **Boundary-vertex fix (`ddbe04aa`):** the first wiring counted vertices with fewer than two
+  incident faces as planar, so the 7-vertex `nasty-floaters` fixture (tetra + stray triangle)
+  scored 3/7 and flipped to hardsurface, changing its remesh golden on the Mac suite. The
+  share is now planar / interior vertices (two or more valid incident faces); `nasty-floaters`
+  is organic (0.000), and no artist case or `fandisk.obj` changes verdict (anvil has 69
+  boundary verts of 15,029, the rest ≤ 14; fandisk 0). Full macOS `cargo test --locked
+  --release` green afterwards (no FAILED lines, no goldens moved).
 - **Tests:** core unit tests in `model_type_guess.rs` (panel-plus-bevel prop is
   hardsurface, uniform flat grid/box is not, curved grid & octahedron are organic,
   degenerate/empty safe); CLI `run::model_chooser_tests` (auto resolves per mesh;
