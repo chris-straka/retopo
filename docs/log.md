@@ -25,6 +25,41 @@ hand-made game creatures and characters (CC0/CC-BY, benchmark use only),
 turned into what a generator gives (dense, triangulated, parts fused),
 remeshed, and compared with the pro mesh and bent with the pro's rig.
 
+## 2026-12-20: default-path hole fallback (v1 `close_remaining_hole`) closes the two 2k holes
+
+- **Change (`55722f58`, `quad_extractor/holes.rs::fix_holes`, v1 branch):** after the legacy
+  `fix_hole_with_quads` attempts, if a loop still has >= 3 verts and open edges and the
+  working mesh is closed (`working_boundary_positions().is_empty()`), finish it with the
+  existing `close_remaining_hole` closer (the one the v2 path already uses). Loops > 65
+  edges are still ignored; rims and everything else on the default path are untouched.
+  Unit test `v1_fix_holes_closes_leftover_loop_with_fallback_closer` (ring of 12 quads around
+  a non-planar 12-edge hole: the legacy capper leaves it open, `fix_holes` closes it).
+- **Human lane, same command (`bench/humans.py --tag 2026-12-20-holefix`; run at HEAD
+  `226a82fb` plus this uncommitted change, landed `55722f58`; 12m43s; scorecard
+  `bench/history/humans-2026-12-20-holefix.{md,json}`).** Of the 16 outputs only the two
+  2k hole cases changed; the other 14 (including all 8 at 5000) are **byte-identical**:
+  - f_slim_elegant 2000: **open boundary edges 7 -> 0**; quads **1952 -> 1966 (+14)**;
+    nonq 1 -> 2; irr 8.43 -> 8.48; ang 10.13 -> 10.09; dist mean 0.1948 -> 0.1952;
+    dist max 4.04 -> 4.04. (Coverage warning still reports 121 input verts uncovered —
+    a separate coverage shortfall, not the hole.)
+  - m_child_lowpoly 2000: **open edges 10 -> 0**; quads **2548 -> 2530 (-18)**;
+    nonq 0 -> 2; irr 6.22 -> 5.91; ang 10.04 -> 10.02; dist 0.1412 -> 0.1420;
+    dist max 2.13 -> 2.31.
+  - Means: 2k quads 2138.8 -> 2138.2, **nonq 1.1 -> 1.5** (+3 non-quads at 2k: f_slim +1,
+    m_child +2, both 5-gons/1 triangle+1 pentagon and 2 pentagons), irr 5.85 -> 5.82,
+    ang 8.92 -> 8.92, dist 0.1214 -> 0.1215, max 2.51 -> 2.54; 5k unchanged (5170.2,
+    2.8, 2.9, 7.02, 0.0479, 1.37). So the holes are gone; the cost is +3 non-quads at 2k
+    and small shifts on the two affected cases (f_slim rings +0.05, m_child rings -0.31,
+    both dist means +0.0004/+0.0008).
+- **Artist bench (20 cases, same command):** every row identical to `retopo-auto2`
+  (rings 41.08%, flow 12.077, poles x1.02, near 78.475%, odd 1.55, count x1.06, d95 1.011,
+  dmax 2.936; 2m19s, 0 cut failures).
+- **Gates:** macOS `cargo test --locked --release` 66 test binaries ok, no golden moved;
+  `cargo clippy --all-targets -D warnings` and `cargo fmt --check` clean; Linux
+  `bench/run.py --check bench/baseline-linux.json` (12/12) green — no floor re-pinned.
+- **Not changed:** the non-quad residue stays as recorded (pairing reach is not the limit;
+  the wide-search experiment is not kept).
+
 ## 2026-12-20: trace of the human-lane residual non-quads and the two 2k holes
 
 No code change: instrumented trace only (`RETOPO_TRACE_FACES` temp patch, reverted) plus a
