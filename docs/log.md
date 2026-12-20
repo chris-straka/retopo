@@ -25,6 +25,32 @@ hand-made game creatures and characters (CC0/CC-BY, benchmark use only),
 turned into what a generator gives (dense, triangulated, parts fused),
 remeshed, and compared with the pro mesh and bent with the pro's rig.
 
+## 2026-12-19: survey table on one basis; finer-rerun fair-share cap (gap-gated)
+
+- **Survey table fix:** `bench/artist/run.py`'s printed line mixes means (rings/flow/odd/
+  dens err) with medians (poles/count/d95/dmax); the artist-bench table had copied that
+  line for openclare, retopo and quadriflow while the SQuadGen row was median-only. Every
+  row is now the `score.py` `*_median` (20 cases; SQuadGen 16), re-taken from fresh runs:
+  openclare medians rings 50.0 / flow 9.76 (means 46.7 / 10.16); retopo medians 33.0 /
+  10.61 vs means 35.63 / 12.08 (the mean rings figure the ML session's re-measure could
+  not reconcile); quadwild 20.8; instant 26.15; quadriflow 0.0 with odd median 0, so the
+  old "5491" was a mean-odd artifact; SQuadGen unchanged 17.5 / 16.03. The "different
+  day" paragraph now says both retopo figures are the same statistic.
+- **Finer-rerun fair-share cap — kept (gap-gated).** A covered finer-rerun rung that
+  overshoots its fair share (`finer_rerun_cap_target`: measured-yield scale-down, floored
+  at `FINER_RERUN_MIN_TRIANGLES`, allowed below the main-pass floor because the shrink
+  asks for fewer quads) goes again aimed at fair, and is kept only when it still covers
+  **and** `input_gap_p95` is within 1.25× (`FINER_RERUN_CAP_GAP_FACTOR`). 20-case artist
+  bench, mean: rings 35.63 → **37.23**, d95 **1.482 → 1.037** (`key` 10.48 → 1.82),
+  dmax 4.53 → 3.95, odd 1.55 → 1.80 (medians: rings 32.95 → 36.10, d95 1.016 flat);
+  17/20 cases byte-identical, `cauldron`/`key`/`ribcage` change (key count 1.42→1.56×
+  worse, all others same). The unguarded cap was measured too: axe 835 → **399** quads
+  (2.10× → 1.00×, median rings 32.95 → 36.10, mean count 1.169 → 1.096) but mean d95
+  1.482 → **1.652** (axe 0.54 → 3.52, ribcage 2.00 → 2.99) — **not kept**; the gap guard
+  rejects exactly those (axe shrink gap 0.006 → 0.045, 7.5×). `--verbose` now logs each
+  cap decision (`finer-rerun cap island …`). Full macOS suite: 66 test binaries ok, zero
+  failures (no goldens moved); unit test `cap_target_shrinks_only_covered_overshoots`.
+
 ## 2026-12-19: rival bench scoreboard, hardsurface no-op, and the key/axe failure map
 
 On `f` after the kernel/driver reboot (RTX 2060 SUPER, CUDA 13.0), artist fast set
