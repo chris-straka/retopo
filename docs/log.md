@@ -25,6 +25,53 @@ hand-made game creatures and characters (CC0/CC-BY, benchmark use only),
 turned into what a generator gives (dense, triangulated, parts fused),
 remeshed, and compared with the pro mesh and bent with the pro's rig.
 
+## 2026-12-20: trace of the human-lane residual non-quads and the two 2k holes
+
+No code change: instrumented trace only (`RETOPO_TRACE_FACES` temp patch, reverted) plus a
+face-size census of the saved scorecard meshes. The two findings are **separate causes**;
+not bundled.
+
+- **Residual non-quads (`Non-quads:` line = `count_quad_faces(remeshed_quads)` counting
+  faces whose `len() != 4`).** From the saved `bench/results/humans-2026-12-20/*/retopo_*.obj`:
+  2k 9 faces on 4/8 outputs, **all pentagons** (f_avg_sport 2, f_old_casual 2, f_slim_elegant 1,
+  m_heavy_work 4); 5k 22 faces on 7/8 outputs (**16 pentagons + 6 triangles**; all but
+  m_tall_suit). Path: the quad extractor's cleanup chain leaves odd faces (3- and 5-gons)
+  at `cleanup_residual_routes` (trace after it, before pairing, e.g. f_avg_sport 2k
+  `3:0 4:2145 5:2`, 5k `3:2 4:5143 5:6`; f_slim_elegant 2k `3:1 4:1944 5:6`). After the
+  island merge the pipeline calls `quad_fill::pair_odd_faces(..., max_path 12)` which pairs
+  odd faces joined by a quad strip and recuts the region into quads; the remainder are odd
+  faces with **no partner** (no other odd face within the 12-face reach) or whose joint
+  outline has **no clean cut** (`quadrangulate` returns None: reflex corners; `RETOPO_FILL_DEBUG`
+  says `fill: 2 odd faces, 0 made quads; no partner 0 ... no clean cut 2`, and f_slim_elegant
+  2k leaves `1 odd faces ... no partner 1`). Hole caps are not the source (hole caps make
+  quads/triangles only at cap time; no triangle residue at 2k).
+  - Tried: pairing reach 12 -> 40 (pipeline constant): no change in the 4 probed cases
+    (same 2/4/1/0 residuals). Wide-search experiment (`quadrangulate` budget 5000 ->
+    200 000, branch 6 -> 24): closes 4 of the 31 odd faces across the 8 humans (f_avg_sport
+    2k 2->0, quads 2145->2148; m_heavy_work 5k 4->2, quads 5335->5338; 2k total 9->7,
+    5k 22->20) and nothing else; partial and needs the full re-measure, **not kept**.
+- **2k holes are a separate cause: unclosed boundary loops left by the active hole path.**
+  Census: 2k f_slim_elegant one open boundary loop of 7 edges (2-7% of height, feet),
+  m_child_lowpoly 10 open edges (one open boundary patch of 10 edges on 9 vertices,
+  47-59% of height); 0 open edges at 5k.
+  Trace of the kept attempt: open edges after the first `fix_holes` 53 -> after the second
+  `fix_holes` (post non-manifold strip) 9 -> through the cleanup chain 9 -> 7 at end for
+  f_slim_elegant 2000 (10 from the second fix to end for m_child_lowpoly 2000), unchanged by
+  the tail gate. The gate reads `v2_repairs=false` (the CLI never calls `set_v2_engine`), so
+  the `if self.v2_repairs` tail `fix_holes()` and the v2-only `close_remaining_hole` fallback
+  — the two closers that could cap a failed loop — are compiled out on the default path;
+  the legacy `fix_holes` just gives up after `fix_hole_with_quads(loop, true)` fails and
+  `fix_hole_with_quads(loop, false)` finds no candidate (verbose `fixHoleWithQuads failed,
+  highest score(dot):...`). This is the same shortfall the coverage warning on f_slim_elegant
+  2000 already reports (121 input verts uncovered).
+- **Not related:** m_child_lowpoly 2k has a 10-edge hole and 0 non-quads; 5k has 22
+  non-quads and 0 holes; on f_slim_elegant 2k the 7-edge hole is at 2-7% height while its
+  pentagon is at 17%. So a fix for odd faces cannot be expected to close the holes.
+- **Next to measure (separate, not bundled):** a hole-closing fallback on the default (v1)
+  path (e.g. running `close_remaining_hole` for loops left open), measured on the 8 humans
+  before the artist bench and the gate. Non-quad residue: the pairing reach is not the
+  limit; a different odd-face pairing/fill route is needed if those faces must go.
+
 ## 2026-12-20: human lane (`bench/humans.py`) first run on the 8 CC0 MPFB2 people
 
 - **Command:** `FORGE_BENCH=$FORGE_BENCH BLENDER_BINARY=$BLENDER_BINARY python3 bench/humans.py --tag 2026-12-20`
