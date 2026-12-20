@@ -53,8 +53,9 @@ pub const HARD_SURFACE_AREA_CV: f64 = 0.45;
 pub struct ModelTypeGuess {
     /// `true` when the mesh looks hard-surface.
     pub hardsurface: bool,
-    /// Share of vertices whose incident faces are all coplanar within
-    /// [`PLANAR_SPREAD_DEGREES`] (0 when there are no vertices).
+    /// Share of interior vertices (two or more incident faces) whose
+    /// incident faces are all coplanar within [`PLANAR_SPREAD_DEGREES`] (0
+    /// when there are no interior vertices).
     pub planar_vertex_share: f64,
     /// Coefficient of variation of triangle area (0 for one face or none).
     pub triangle_area_cv: f64,
@@ -69,9 +70,10 @@ pub struct ModelTypeGuess {
 ///
 /// Degenerate inputs: no vertices -> share 0 (organic); faces with zero-area
 /// normals are skipped in the pairwise check and in the area statistics so
-/// they never inflate the planar share nor force a crease; a vertex with
-/// fewer than two valid incident faces counts as planar (a boundary/flat
-/// vertex has no crease).
+/// they never inflate the planar share nor force a crease; boundary and
+/// isolated vertices (fewer than two valid incident faces) have no crease to
+/// judge and are left out of both sides of the share (the denominator is the
+/// interior vertex count), so a vertex-poor stray triangle can't tip it.
 #[must_use]
 pub fn guess_model_type(vertices: &[Vector3], triangles: &[Vec<usize>]) -> ModelTypeGuess {
     let nv = vertices.len();
@@ -134,12 +136,15 @@ pub fn guess_model_type(vertices: &[Vector3], triangles: &[Vec<usize>]) -> Model
 
     let cos_threshold = PLANAR_SPREAD_DEGREES.to_radians().cos();
     let mut planar = 0usize;
+    let mut interior = 0usize;
     for faces in incident.iter() {
         if faces.len() < 2 {
-            // Flat/boundary vertex: no crease to speak of.
-            planar += 1;
+            // Boundary / isolated vertex: no crease to judge, not counted
+            // (counting it as planar would let a stray triangle tip the
+            // share on a vertex-poor soup).
             continue;
         }
+        interior += 1;
         let mut all_coplanar = true;
         'outer: for i in 0..faces.len() {
             let ni = face_normals[faces[i]].unwrap();
@@ -157,7 +162,11 @@ pub fn guess_model_type(vertices: &[Vector3], triangles: &[Vec<usize>]) -> Model
         }
     }
 
-    let share = planar as f64 / nv as f64;
+    let share = if interior == 0 {
+        0.0
+    } else {
+        planar as f64 / interior as f64
+    };
     ModelTypeGuess {
         hardsurface: share >= HARD_SURFACE_PLANAR_VERTEX_SHARE
             && triangle_area_cv >= HARD_SURFACE_AREA_CV,
