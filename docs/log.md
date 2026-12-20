@@ -25,6 +25,50 @@ hand-made game creatures and characters (CC0/CC-BY, benchmark use only),
 turned into what a generator gives (dense, triangulated, parts fused),
 remeshed, and compared with the pro mesh and bent with the pro's rig.
 
+## 2026-12-20: human lane (`bench/humans.py`) first run on the 8 CC0 MPFB2 people
+
+- **Command:** `FORGE_BENCH=$FORGE_BENCH BLENDER_BINARY=$BLENDER_BINARY python3 bench/humans.py --tag 2026-12-20`
+  (commit `f6f79f4e`, 11m28s wall). Inputs are scan-style soups the harness makes per
+  character (voxel 1/200 of height + 0.1% noise, clothes fused on); each tool remeshes to
+  2000 and 5000 quads; scored against the noise-free outer skin by `bench/score.py`.
+  Scorecard: `bench/history/humans-2026-12-20.md` / `.json` (tracked); mesh pictures live in
+  gitignored `bench/results/humans-2026-12-20/sheet.png`. All 16 runs per tool produced a
+  mesh (no errors/timeouts).
+- **Scorecard, means over the 8 (medians in parentheses):**
+
+  | target | tool | quads | nonq | irr % | ang deg | dist mean % | dist max % | seconds | ok |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 2000 | retopo | 2139 (2112, yield 1.06) | 1 | 5.9 (5.3) | 8.9 | 0.121 | 2.51 | 13.1 (9.0) | 8/8 |
+  | 2000 | quadriflow | 1627 (1624, yield 0.81) | 0 | 5.7 (4.8) | 12.2 | 0.273 | 8.79 | 2.4 (2.0) | 8/8 |
+  | 5000 | retopo | 5170 (5174, yield 1.03) | 3 | 2.9 (2.7) | 7.0 | 0.048 | 1.37 | 11.8 (11.3) | 8/8 |
+  | 5000 | quadriflow | 4236 (4018, yield 0.80) | 0 | 2.7 (2.7) | 10.1 | 0.096 | 4.13 | 4.2 (3.9) | 8/8 |
+
+- **retopo vs Blender QuadriFlow, per case (8 characters):** retopo wins corner-angle
+  error 8/8 at 2k and 7/8 at 5k (loses m_child_lowpoly, 8.0° vs 7.5°), wins two-sided
+  distance mean 7/8 at 2k (loses m_heavy_work 0.186 vs 0.175) and 8/8 at 5k, wins dist
+  max 8/8 at both, and hits the count target (yield median 1.06 / 1.03 vs QuadriFlow's
+  0.81 / 0.80, which undershoots by 20% at 5k). **QuadriFlow wins irregular vertices**
+  (retopo 2/8 at 2k, 3/8 at 5k; means 5.9 vs 5.7 and 2.9 vs 2.7) **and is faster**
+  (2.4 s vs 13.1 s at 2k; 4.2 s vs 11.8 s at 5k, retopo wins 0/8; slowest case
+  f_slim_elegant 2k at 34.3 s). So on humans retopo beats QuadriFlow on shape error,
+  corner angles and output count; ties/loses on irregular-vertex share and loses on time.
+- **What humans look like at 2k/5k today:** retopo outputs are closed (0 open boundary
+  edges) on 14 of 16 runs at 2000 and all 16 at 5000, and pure quad meshes (0 non-quads)
+  on 5 of 16 (4 of those also closed); no dropped islands (1 connected component on all
+  16 outputs). But it is not yet watertight everywhere: at **2000** there are two small
+  **holes** (open boundary edges: f_slim_elegant 7, near the feet at 2-7% of height;
+  m_child_lowpoly 10, mid-body 47-59%), zero boundary edges at 5000; and **1-4 non-quad
+  faces** per output in 4/8 runs at 2k and 7/8 at 5k (the CLI's own `Non-quads:` line
+  matches, e.g. 5148 quads / 4 non-quads for f_avg_sport 5k). QuadriFlow by contrast has
+  open boundaries in 3 outputs (f_old_casual 2k 6, m_child_lowpoly 2k 10 and 5k 6) and one
+  **dropped island** (m_child_lowpoly 2k: 2 components) with dist max 3.93 and 16.2-17.6%
+  maxima elsewhere (f_old_casual 2k 16.22, f_slim_elegant 2k 17.58; retopo's worst is
+  4.04). Dist mean 0.12% / 0.05% of the diagonal at 2k / 5k: same order as the 0.1%-of-
+  height input noise, so the shape match is close.
+- **First fix to measure (next):** trace where the 1-4 non-quads come from (CLI count line
+  and the cut path) and whether closing them also removes the two 2k holes; irregular
+  share (5.9% at 2k vs QuadriFlow 5.7%) and time (5x slower) stay as the known gaps.
+
 ## 2026-12-20: `--model-type auto` chooser (default path gets the hardsurface gain)
 
 - **The chooser (`retopo_core::model_type_guess::guess_model_type`, new file):** decides
