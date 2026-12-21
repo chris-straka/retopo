@@ -20,6 +20,7 @@ Historical roadmaps, C++-to-Rust port records, numerical spikes, and early pipel
 
 ### Rival Survey & Benchmarks
 - [rivals-2026-12-19.md](research/rivals-2026-12-19.md) — measured openclare / QuadWild / Instant Meshes / QuadriFlow / SQuadGen vs retopo on the artist bench, and why retopo loses.
+- [rivals-2026-12-21.md](research/rivals-2026-12-21.md) — delta: openclare 0.44.2 is byte-identical to 0.44.0 on the artist bench; source-read survey of FormSculpt, B-remesh, Cumadh, squadgen-mac and the QuadLoom paper.
 
 ### Roadmap & Port History
 - [todo-history.md](archive/todo-history.md) — historical task log from initial C++ cleanup through the Rust switch and post-switch feature waves.
